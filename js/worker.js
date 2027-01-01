@@ -7,7 +7,7 @@ const MEAN = [.485, .456, .406], STD = [.229, .224, .225];
 
 async function init(files) {
   ort = await import(new URL('vendor/ort.wasm.min.mjs', base).href);
-  ort.env.wasm.numThreads = 1; ort.env.logLevel = 'error';
+  ort.env.wasm.numThreads = files.threads || 1; ort.env.logLevel = 'error';
   ort.env.wasm.wasmPaths = { mjs: new URL('vendor/ort-wasm-simd-threaded.mjs', base).href };
   ort.env.wasm.wasmBinary = files.wasm;
   const make = b => ort.InferenceSession.create(new Uint8Array(b), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });

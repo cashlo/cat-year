@@ -9,3 +9,5 @@ It is a plain static site with no build step. To run it locally:
     python3 -m http.server
 
 Third-party models and software are listed in [LICENSES.txt](LICENSES.txt).
+
+`sw.js` adds two headers to this site's own files so the browser allows the cat finder to use several processor cores. It stores nothing. If several cores fail, the page uses one.

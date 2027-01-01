@@ -1,7 +1,7 @@
 import { STROKES } from './pose.js';
 import { bendTail, curve } from './tail.js';
 import { collect, dropped } from './photos.js';
-import { Finder } from './finder.js';
+import { Finder } from './finder.js?v=7';
 import { fur, pickSet } from './pick.js';
 import { bandHeight, drawBand, drawCat } from './extras.js?v=6';
 
@@ -10,6 +10,7 @@ const PALETTES = [
   ['Peach and mint', '#fff8ec', ['#ffbe9e', '#a8d8c2']], ['Sky and butter', '#f4faff', ['#a9d2f5', '#ffdf8a']], ['Lilac and lime', '#fbf7ff', ['#d3bdf2', '#cfe79a']],
   ['Red and gold', '#fff3df', ['#f08a7b', '#f6c95c']], ['Pink', '#fff5f7', ['#ffb3c7', '#ffb3c7']], ['Night', '#2b2744', ['#8d86d6', '#f2a8b8']],
 ];
+const PHONE = matchMedia('(pointer:coarse)').matches;
 const MID = 75, MARGIN = 15, GAP = 4; // digit units: the box is 100 x 150
 let state = { year: '2027', greet: 'Happy New Year', link: true, shape: matchMedia('(pointer:coarse)').matches ? 'post' : 'wide', palette: 0, weight: 46, slots: [{}, {}, {}, {}] };
 let cats = new Map(), sel = 0, mode = null, shown = 24, touched = false, history = [], unsaved = new Map();
@@ -74,43 +75,60 @@ function sprite(s, quick) { // the cat, with its tail bent if asked
   let r;
   if (!t) r = { img: toCanvas(px), ox: 0, oy: 0, f: 1 };
   else {
-    const f = quick ? Math.min(1, 420 / Math.max(c.w, c.h)) : 1, src = f < 1 ? (c.small?.ver === (c.ver || 0) ? c.small.img : (c.small = { ver: c.ver || 0, img: shrink(px, f) }).img) : px, sc = a => a.map(p => [p[0] * f, p[1] * f]);
+    const f = quick ? Math.min(1, (PHONE ? 260 : 420) / Math.max(c.w, c.h)) : 1, src = f < 1 ? (c.small?.ver === (c.ver || 0) ? c.small.img : (c.small = { ver: c.ver || 0, img: shrink(px, f) }).img) : px, sc = a => a.map(p => [p[0] * f, p[1] * f]);
     const b = bendTail(src, sc(t.from), sc(t.to), t.half * f); r = { img: toCanvas(b.image), ox: b.ox, oy: b.oy, f };
   }
-  if (baked.size > 40) baked.delete(baked.keys().next().value);
+  if (quick && t) return r; // in-between shapes while a tail is being dragged aren't worth keeping
+  if (baked.size > 12) baked.delete(baked.keys().next().value);
   baked.set(key, r); return r;
 }
 
 /* ---- drawing ---- */
-function paint(g, scale, { quick = false, sample = false } = {}) {
-  const L = layout(), [, paper, ink] = PALETTES[state.palette];
+function backdrop(g, scale, L, sample) { // paper, digits, greeting and link
+  const [, paper, ink] = PALETTES[state.palette];
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = paper; g.fillRect(0, 0, g.canvas.width, g.canvas.height);
   g.lineCap = g.lineJoin = 'round'; g.lineWidth = state.weight;
   L.cells.forEach((c, i) => {
     g.setTransform(scale, 0, 0, scale, c.dx * scale, c.top * scale); g.strokeStyle = g.fillStyle = ink[i % ink.length];
     for (const l of STROKES[c.d]) { g.beginPath(); l.forEach((p, j) => j ? g.lineTo(...p) : g.moveTo(...p)); if ('08'.includes(c.d)) { g.closePath(); } g.stroke(); }
   });
-  let missing = false;
-  state.slots.forEach((s, i) => {
-    if (!s.cat || !cats.has(s.cat)) { if (sample) { const c = L.cells[i]; g.setTransform(scale, 0, 0, scale, c.dx * scale, c.top * scale); drawCat(g, c.d, i % 2); } return; }
-    const p = sprite(s, quick && i === sel); if (!p) { missing = true; return; }
-    const m = matrix(i, L); g.setTransform(new DOMMatrix([scale, 0, 0, scale, 0, 0]).multiply(m)); g.imageSmoothingQuality = 'high';
-    g.shadowColor = '#3c281e66'; g.shadowBlur = 4.2 * scale; g.shadowOffsetX = 1.2 * scale; g.shadowOffsetY = 2.2 * scale;
-    g.drawImage(p.img, -p.ox / p.f, -p.oy / p.f, p.img.width / p.f, p.img.height / p.f); g.shadowColor = 'transparent';
-  });
+  if (sample) L.cells.forEach((c, i) => { g.setTransform(scale, 0, 0, scale, c.dx * scale, c.top * scale); drawCat(g, c.d, i % 2); });
   g.setTransform(scale, 0, 0, scale, 0, 0); drawBand(g, { ...L, margin: MARGIN + 3, dark: state.palette === 5 });
+}
+function drawSlot(g, scale, m, p, shadow = true) { // one cat; m places it in digit units
+  g.setTransform(new DOMMatrix([scale, 0, 0, scale, 0, 0]).multiply(m)); g.imageSmoothingQuality = 'high';
+  if (shadow) { g.shadowColor = '#3c281e66'; g.shadowBlur = 4.2 * scale; g.shadowOffsetX = 1.2 * scale; g.shadowOffsetY = 2.2 * scale; }
+  g.drawImage(p.img, -p.ox / p.f, -p.oy / p.f, p.img.width / p.f, p.img.height / p.f); g.shadowColor = 'transparent';
+}
+function paint(g, scale) { // the whole picture, for saving
+  const L = layout(); let missing = false; backdrop(g, scale, L);
+  state.slots.forEach((s, i) => { if (!cats.has(s.cat)) return; const p = sprite(s); if (p) drawSlot(g, scale, matrix(i, L), p); else missing = true; });
   return { L, missing };
+}
+// On screen, each cat is drawn once with its shadow and then only moved about, so dragging stays smooth on phones.
+const cards = []; let under = {};
+function card(i, px, L, quick) {
+  const s = state.slots[i], c = cats.get(s.cat), key = [s.cat, s.rot, s.flip, s.k, px, c.ver || 0, s.tail?.to ? JSON.stringify(s.tail) : '', quick && s.tail?.to ? 'q' : ''].join(); if (cards[i]?.key === key) return cards[i];
+  const p = sprite(s, quick); if (!p) return null;
+  const m = new DOMMatrix(); m.rotateSelf(s.rot); m.scaleSelf(s.flip ? -s.k : s.k, s.k); m.translateSelf(-c.w / 2, -c.h / 2);
+  const x0 = -p.ox / p.f, y0 = -p.oy / p.f, x1 = x0 + p.img.width / p.f, y1 = y0 + p.img.height / p.f, q = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => m.transformPoint({ x, y })), pad = 12;
+  const X = Math.min(...q.map(v => v.x)) - pad, Y = Math.min(...q.map(v => v.y)) - pad, w = Math.max(...q.map(v => v.x)) + pad - X, h = Math.max(...q.map(v => v.y)) + pad - Y, k = new OffscreenCanvas(Math.ceil(w * px), Math.ceil(h * px));
+  drawSlot(k.getContext('2d'), px, new DOMMatrix([1, 0, 0, 1, -X, -Y]).multiply(m), p, !quick);
+  return cards[i] = { key, img: k, X, Y };
 }
 let queued = false, quickNext = false;
 function draw(quick = false) { quickNext = quick; if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; render(quickNext); }); }
 let scale = 1;
 function render(quick) {
-  const L = layout(), cssW = view.clientWidth, maxH = Math.max(230, innerHeight * (cats.size ? .64 : .5)), fit = Math.min(cssW / L.w, maxH / L.h), dpr = Math.min(2, devicePixelRatio || 1);
-  const h = Math.round(L.h * fit); if (view.style.height !== h + 'px') view.style.height = h + 'px';
-  view.width = Math.round(cssW * dpr); view.height = Math.round(h * dpr); scale = fit;
-  const off = new OffscreenCanvas(Math.round(L.w * fit * dpr), view.height); paint(off.getContext('2d'), fit * dpr, { quick, sample: !cats.size });
-  const g = view.getContext('2d'), pad = Math.round((view.width - off.width) / 2); view.pad = pad / dpr;
-  g.fillStyle = PALETTES[state.palette][1]; g.fillRect(0, 0, view.width, view.height); g.drawImage(off, pad, 0);
+  const L = layout(), cssW = view.clientWidth, maxH = Math.max(230, innerHeight * (cats.size ? .64 : .5)), fit = Math.min(cssW / L.w, maxH / L.h), dpr = Math.min(2, devicePixelRatio || 1), px = fit * dpr;
+  const h = Math.round(L.h * fit), W = Math.round(cssW * dpr), H = Math.round(h * dpr); scale = fit;
+  if (view.style.height !== h + 'px') view.style.height = h + 'px';
+  if (view.width !== W || view.height !== H) { view.width = W; view.height = H; }
+  const key = [W, H, px, state.year, state.weight, state.palette, L.greet, L.link, state.shape, !cats.size].join('|');
+  if (under.key !== key) { const k = new OffscreenCanvas(Math.round(L.w * px), H); backdrop(k.getContext('2d'), px, L, !cats.size); under = { key, img: k }; }
+  const g = view.getContext('2d'), pad = Math.round((W - under.img.width) / 2); view.pad = pad / dpr; g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = PALETTES[state.palette][1]; g.fillRect(0, 0, W, H); g.drawImage(under.img, pad, 0);
+  state.slots.forEach((s, i) => { if (!cats.has(s.cat)) return; const c = card(i, px, L, quick && i === sel); if (c) g.drawImage(c.img, pad + (L.cells[i].cx + s.x + c.X) * px, (L.cells[i].top + MID + s.y + c.Y) * px); });
   if (!cats.size) return;
   const s = state.slots[sel], dark = state.palette === 5 ? '#fff' : '#2b2130';
   g.setTransform(dpr * fit, 0, 0, dpr * fit, pad, 0);
@@ -355,6 +373,14 @@ addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('drop').h
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', async e => { e.preventDefault(); depth = 0; $('drop').hidden = true; take(await dropped(e.dataTransfer)); });
 new ResizeObserver(() => draw()).observe($('stage'));
+
+// Let the cat finder use several cores: a small service worker makes the page eligible, after one quick reload (not available inside claude.ai)
+if (!globalThis.claude && !crossOriginIsolated && isSecureContext && 'serviceWorker' in navigator) (async () => {
+  try {
+    await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+    if (!sessionStorage.getItem('cores') && !finder.photos.length && !touched && !history.length) { sessionStorage.setItem('cores', '1'); location.reload(); }
+  } catch { /* stays on one core */ }
+})();
 
 db = await openDb();
 for (const c of await all('cats')) cats.set(c.id, c);
