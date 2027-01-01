@@ -5,7 +5,17 @@
 <title>Cat year</title>
 <meta name="claude:search" content="Spell a year, or any number, with your own cat photos. Add photos, a folder or a zip; the page finds the cats, cuts them out and suggests poses that look like each digit. Adjust size, tilt and even bend the tail, then save a poster with big pastel digits, an optional greeting and a QR code back to the page. Photos are processed on your own device. A cat calendar or New Year card maker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
+<script>
+  // Google Tag Manager, on the public site only. Advertising use is switched off.
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  if (location.hostname === 'cashlo.github.io') {
+    gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'granted' });
+    gtag('js', new Date());
+    document.head.append(Object.assign(document.createElement('script'), { async: true, src: 'https://www.googletagmanager.com/gtm.js?id=GTM-WDX4VZHH' }));
+  }
+</script>
 </head>
 <body>
 <header>
@@ -25,7 +35,7 @@
   </section>
 
   <section id="start">
-    <p id="private"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="4" y="10.5" width="16" height="11" rx="3" fill="currentColor"/></svg><span><strong>Your photos never leave your device.</strong> They are processed right here in your browser and never uploaded to any server.</span></p>
+    <p id="private"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="4" y="10.5" width="16" height="11" rx="3" fill="currentColor"/></svg><span><strong>Your photos never leave your device.</strong> They are processed right here in your browser and never uploaded to any server.<small id="counts" hidden>This site uses Google Analytics to count visits and which buttons get used. Your photos, file names and greeting are never part of that.</small></span></p>
     <div>
       <h2>Spell it with your cats</h2>
       <p>Add a pile of cat photos. This page finds the cats, cuts them out and suggests which pose makes the best digit. More photos give better matches.</p>
@@ -80,6 +90,6 @@
 </main>
 <footer><p>Cats are found with <a href="https://huggingface.co/Xenova/yolos-tiny">YOLOS-tiny</a> and cut out with <a href="https://huggingface.co/Xenova/slimsam-77-uniform">SlimSAM</a>, both Apache 2.0, running in your browser with <a href="https://onnxruntime.ai">ONNX Runtime</a> (MIT). <a href="LICENSES.txt">Licences</a></p></footer>
 <div id="drop" hidden>Drop your cat photos</div>
-<script type="module" src="js/app.js?v=7"></script>
+<script type="module" src="js/app.js?v=8"></script>
 </body>
 </html>

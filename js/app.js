@@ -3,6 +3,7 @@ import { bendTail, curve } from './tail.js';
 import { collect, dropped } from './photos.js';
 import { Finder } from './finder.js?v=7';
 import { fur, pickSet } from './pick.js';
+import { track } from './track.js';
 import { bandHeight, drawBand, drawCat } from './extras.js?v=6';
 
 const $ = id => document.getElementById(id), view = $('view');
@@ -180,7 +181,7 @@ view.addEventListener('pointermove', e => {
   else if (drag.erase) { rub(drag.erase, drag.last, p); drag.last = p; }
   else { const q = local(sel, p); (mode === 'mark' ? s.tail.from : s.tail.to)[drag.point] = [q.x, q.y]; draw(true); }
 });
-const drop = () => { if (!drag) return; if (drag.erase) storePixels(drag.erase); else if (history.at(-1)?.state === JSON.stringify(state)) history.pop(); /* a plain click is nothing to undo */ drag = null; touched = true; persist(); refresh(); };
+const drop = () => { if (!drag) return; if (drag.erase) storePixels(drag.erase); else if (history.at(-1)?.state === JSON.stringify(state)) history.pop(); /* a plain click is nothing to undo */ else track('cat_adjusted', { action: drag.move ? 'move' : 'tail_dot' }); drag = null; touched = true; persist(); refresh(); };
 view.addEventListener('pointerup', drop); view.addEventListener('pointercancel', drop);
 function rub(c, a, b) {
   const r = +$('brush').value / 10 / state.slots[sel].k, p = local(sel, a), q = local(sel, b), n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / (r * .4))), d = c.px.data;
@@ -223,7 +224,7 @@ function grid() {
   $('grid').replaceChildren(...list.slice(0, shown).map((c, i) => {
     const b = document.createElement('button'), cv = document.createElement('canvas'); cv.width = 220; cv.height = 242; cv.dataset.id = c.id; cv.dataset.d = d; b.type = 'button'; b.append(cv);
     b.setAttribute('aria-label', `Pose ${i + 1}, from ${c.name.split('/').pop()}`); b.title = c.name.split('/').pop(); b.setAttribute('aria-pressed', state.slots[sel]?.cat === c.id);
-    b.onclick = () => change(() => { mode = null; state.slots[sel] = place(c.id, d); }); gridObs.observe(cv); return b;
+    b.onclick = () => { track('pose_chosen'); change(() => { mode = null; state.slots[sel] = place(c.id, d); }); }; gridObs.observe(cv); return b;
   }));
   if (!list.length) { const p = document.createElement('p'); p.textContent = 'Poses appear here as cats are cut out.'; $('grid').append(p); }
   $('showmore').hidden = list.length <= shown;
@@ -308,12 +309,13 @@ async function picture(forSharing) { // tall shapes and shared pictures are JPEG
 }
 const canShare = (() => { try { return !globalThis.claude && navigator.canShare({ files: [new File(['x'], 'x.jpg', { type: 'image/jpeg' })] }); } catch { return false; } })();
 let ready = null; // a picture made for sharing, kept in case the phone wants a second tap
+const about = () => ({ shape: state.shape, colours: PALETTES[state.palette][0], greeting: state.greet.trim() ? 'yes' : 'no', link: state.link ? 'yes' : 'no', bent_tails: state.slots.filter(s => s.tail?.to).length });
 $('share').onclick = async () => {
   const key = JSON.stringify(state) + state.slots.map(s => cats.get(s.cat)?.ver || 0); let note = '';
   try {
     if (ready?.key !== key) ready = { key, ...await picture(true) };
-    await navigator.share({ files: [new File([ready.blob], ready.filename, { type: 'image/jpeg' })] });
-  } catch (e) { note = e.name === 'AbortError' ? '' : e.name === 'NotAllowedError' ? 'Your picture is ready. Press Share once more.' : 'Sharing didn’t work here. Press Save picture instead.'; }
+    await navigator.share({ files: [new File([ready.blob], ready.filename, { type: 'image/jpeg' })] }); track('share', { method: 'phone', ...about() });
+  } catch (e) { if (!['AbortError', 'NotAllowedError'].includes(e.name)) track('problem', { action: 'share' }); note = e.name === 'AbortError' ? '' : e.name === 'NotAllowedError' ? 'Your picture is ready. Press Share once more.' : 'Sharing didn’t work here. Press Save picture instead.'; }
   $('hint').textContent = note;
 };
 for (const b of $('shapes').children) b.onclick = () => change(() => { state.shape = b.value; });
@@ -327,13 +329,13 @@ $('save').onclick = async () => {
       let im = $('result'); if (!im) { im = new Image(); im.id = 'result'; im.alt = `The finished ${state.year} picture`; $('stage').after(im); }
       im.src = URL.createObjectURL(blob); b.textContent = 'Save picture'; refresh(); $('hint').textContent = 'Downloads are blocked here. Right-click or press and hold the picture below to save it.'; return;
     } else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); }
-    note = `Saved as ${filename}, ${size} pixels.`;
-  } catch { note = 'The picture wasn’t saved. Press Save picture to try again.'; }
+    track('picture_saved', about()); note = `Saved as ${filename}, ${size} pixels.`;
+  } catch { track('problem', { action: 'save' }); note = 'The picture wasn’t saved. Press Save picture to try again.'; }
   b.textContent = 'Save picture'; refresh(); $('hint').textContent = note;
 };
 
 /* ---- finding cats ---- */
-let gridT;
+let gridT, told = '', began = 0;
 const finder = new Finder({
   load: v => { $('ptext').textContent = `Loading the cat finder… ${Math.round(Math.min(1, v) * 100)}%`; bar(v); },
   cat: async c => {
@@ -349,20 +351,22 @@ const finder = new Finder({
     $('ptext').textContent = p.done ? (p.cats ? `Looked at ${many(p.looked, 'photo')} and found ${many(p.cats, 'cat')}.${p.left ? ` The ${n(p.cut)} most promising are cut out.` : ''}` : `No cats found in ${many(p.looked, 'photo')}. Try some where the whole cat is in view.`) + bad
       : p.looked < p.photos ? `Looking for cats on your device: ${n(p.looked)} of ${n(p.photos)} photos, ${n(p.cats)} cats so far.${cats.size ? ' You can start choosing now.' : ''}` : `Cutting out cats on your device: ${n(p.cut)} of ${n(p.want)}. You can start choosing now.`;
     bar((p.looked / Math.max(1, p.photos)) * .5 + (p.cut / Math.max(1, p.want)) * .5);
+    if (p.done && p.looked && told !== p.looked + ':' + p.cut) { told = p.looked + ':' + p.cut; track('cats_found', { photo_count: p.looked, cat_count: p.cats, unreadable_count: p.unread || 0, seconds: Math.round((performance.now() - began) / 1000), several_cores: globalThis.crossOriginIsolated ? 'yes' : 'no' }); }
     if (p.done && !touched && cats.size) { autofill(); refresh(); }
   },
 });
 const bar = v => { document.querySelector('.bar i').style.width = Math.min(100, v * 100) + '%'; };
-async function take(files) {
+async function take(files, how) {
   if (!files.length) return; $('progress').hidden = false; $('start').hidden = true; $('ptext').textContent = 'Reading your files…';
   try {
     const have = new Set([...cats.values()].map(c => c.photo)), list = (await collect(files)).filter(p => !have.has(p.name + ':' + p.size));
     if (!list.length) { $('ptext').textContent = have.size ? 'Those photos are already here.' : 'No photos in there. Add JPG, PNG or WebP photos, a folder or a zip.'; $('start').hidden = cats.size > 0; return; }
     for (let i = list.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [list[i], list[j]] = [list[j], list[i]]; } // mixed order gives varied poses early
+    began = performance.now(); track('photos_added', { photo_count: list.length, method: how });
     await finder.add(list);
-  } catch (e) { $('ptext').textContent = e.message || 'Something went wrong while reading those files.'; $('start').hidden = cats.size > 0; }
+  } catch (e) { track('problem', { action: 'read_photos' }); $('ptext').textContent = e.message || 'Something went wrong while reading those files.'; $('start').hidden = cats.size > 0; }
 }
-for (const id of ['files', 'files2', 'folder']) $(id).onchange = e => { const f = [...e.target.files]; e.target.value = ''; take(f); };
+for (const id of ['files', 'files2', 'folder']) $(id).onchange = e => { const f = [...e.target.files]; e.target.value = ''; take(f, id === 'folder' ? 'folder' : 'files'); };
 if (!('webkitdirectory' in document.createElement('input')) || matchMedia('(pointer:coarse)').matches) $('folderBtn').hidden = true;
 $('pause').onclick = () => finder.pause(!finder.paused); $('more').onclick = () => finder.more();
 let sure = 0;
@@ -371,7 +375,7 @@ let depth = 0;
 addEventListener('dragenter', e => { if (e.dataTransfer?.types.includes('Files')) { depth++; $('drop').hidden = false; } });
 addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; $('drop').hidden = true; } });
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', async e => { e.preventDefault(); depth = 0; $('drop').hidden = true; take(await dropped(e.dataTransfer)); });
+addEventListener('drop', async e => { e.preventDefault(); depth = 0; $('drop').hidden = true; take(await dropped(e.dataTransfer), 'drop'); });
 new ResizeObserver(() => draw()).observe($('stage'));
 
 // Let the cat finder use several cores: a small service worker makes the page eligible, after one quick reload (not available inside claude.ai)
