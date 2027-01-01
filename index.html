@@ -13,7 +13,10 @@
   if (location.hostname === 'cashlo.github.io') {
     gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'granted' });
     gtag('js', new Date());
-    document.head.append(Object.assign(document.createElement('script'), { async: true, src: 'https://www.googletagmanager.com/gtm.js?id=GTM-WDX4VZHH' }));
+    const load = () => document.head.append(Object.assign(document.createElement('script'), { async: true, src: 'https://www.googletagmanager.com/gtm.js?id=GTM-WDX4VZHH' }));
+    // A first visit reloads itself once (see the end of app.js). Wait for that, so it counts as one page view; events queue up meanwhile.
+    let settled = crossOriginIsolated || !('serviceWorker' in navigator); try { settled ||= !!sessionStorage.getItem('cores'); } catch {}
+    settled ? load() : setTimeout(load, 5000);
   }
 </script>
 </head>
