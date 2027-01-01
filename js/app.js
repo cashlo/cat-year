@@ -3,7 +3,7 @@ import { bendTail, curve } from './tail.js';
 import { collect, dropped } from './photos.js';
 import { Finder } from './finder.js';
 import { fur, pickSet } from './pick.js';
-import { bandHeight, drawBand, drawLongCat } from './extras.js';
+import { bandHeight, drawBand, drawCat } from './extras.js?v=6';
 
 const $ = id => document.getElementById(id), view = $('view');
 const PALETTES = [
@@ -11,7 +11,7 @@ const PALETTES = [
   ['Red and gold', '#fff3df', ['#f08a7b', '#f6c95c']], ['Pink', '#fff5f7', ['#ffb3c7', '#ffb3c7']], ['Night', '#2b2744', ['#8d86d6', '#f2a8b8']],
 ];
 const MID = 75, MARGIN = 15, GAP = 4; // digit units: the box is 100 x 150
-let state = { year: '2027', greet: 'Happy New Year', link: true, palette: 0, weight: 46, slots: [{}, {}, {}, {}] };
+let state = { year: '2027', greet: 'Happy New Year', link: true, shape: matchMedia('(pointer:coarse)').matches ? 'post' : 'wide', palette: 0, weight: 46, slots: [{}, {}, {}, {}] };
 let cats = new Map(), sel = 0, mode = null, shown = 24, touched = false, history = [], unsaved = new Map();
 
 /* ---- keeping work in this browser ---- */
@@ -29,14 +29,22 @@ function change(fn, tag) { // one undoable step; repeated slider moves with the 
 $('undo').onclick = () => { const h = history.pop(); if (!h) return; if (h.pixels) { const c = cats.get(h.id); c.px = h.pixels; c.ver = (c.ver || 0) + 1; storePixels(c); } else state = JSON.parse(h.state); sel = Math.min(sel, state.slots.length - 1); persist(); refresh(); };
 
 /* ---- layout ---- */
+// Picture shapes: height / width, output width in pixels, and the share of the height kept clear for a phone app's own buttons
+const SHAPES = { wide: {}, post: { tall: 5 / 4, px: 1440, clear: 0 }, story: { tall: 16 / 9, px: 1440, clear: .24 } };
 function layout() {
-  const w = state.weight; let x = MARGIN;
-  const cells = [...state.year].map(d => {
-    const xs = STROKES[d].flat().map(p => p[0]), lo = Math.min(...xs) - w / 2, hi = Math.max(...xs) + w / 2, wide = Math.max(hi - lo, 72);
-    const c = { d, x, wide, dx: x + (wide - hi - lo) / 2, cx: x + wide / 2 }; x += wide + GAP; return c;
-  });
-  const wide = x - GAP + MARGIN, band = 110 + w + MARGIN * 2, greet = state.greet.trim(), link = state.link && cats.size > 0;
-  return { cells, w: wide, h: band + bandHeight(wide, greet, link), band, greet, link, top: MARGIN + w / 2 - 20 };
+  const w = state.weight, high = 110 + w, greet = state.greet.trim(), link = state.link && cats.size > 0, form = SHAPES[cats.size ? state.shape : 'wide'] || SHAPES.wide;
+  const all = [...state.year].map(d => { const xs = STROKES[d].flat().map(p => p[0]), lo = Math.min(...xs) - w / 2, hi = Math.max(...xs) + w / 2; return { d, lo, hi, wide: Math.max(hi - lo, 72) }; });
+  let best = null;
+  for (let rows = 1; rows <= (form.tall ? all.length : 1); rows++) { // tall shapes stack the digits in whichever rows leave them biggest
+    const per = Math.ceil(all.length / rows), lines = Array.from({ length: rows }, (_, r) => all.slice(r * per, r * per + per)).filter(l => l.length), gap = 12;
+    const across = Math.max(...lines.map(l => l.reduce((s, c) => s + c.wide + GAP, -GAP))) + MARGIN * 2, digits = lines.length * (high + gap) - gap, below = form.tall ? 8 : MARGIN;
+    let W = across, band = 0, stack, H;
+    for (let k = 0; k < 4; k++) { stack = !!form.tall || W < 300; band = bandHeight(W, greet, link, stack); H = digits + MARGIN * 2 + (band ? band + below - (form.tall ? 0 : MARGIN) + 2 : 0); if (form.tall) W = Math.max(across, H / (1 - form.clear) / form.tall); }
+    if (!best || W < best.w) best = { lines, w: W, h: form.tall ? W * form.tall : H, used: H, digits, below, gap, stack };
+  }
+  const y0 = (best.h - best.used) / 2 + MARGIN, cells = [];
+  best.lines.forEach((l, r) => { let x = (best.w - l.reduce((s, c) => s + c.wide + GAP, -GAP)) / 2; const y = y0 + r * (high + best.gap); for (const c of l) { cells.push({ d: c.d, x, y, high, wide: c.wide, dx: x + (c.wide - c.hi - c.lo) / 2, cx: x + c.wide / 2, top: y + w / 2 - 20 }); x += c.wide + GAP; } });
+  return { cells, w: best.w, h: best.h, band: y0 + best.digits + best.below, greet, link, stack: best.stack, px: form.px };
 }
 const rotBox = (c, rot, flip) => { // extent of the turned cat, in cut-out pixels from its centre
   const a = rot * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), f = flip ? -1 : 1, k = c.w / c.mw; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -48,7 +56,7 @@ function place(id, d) { // starting position for a cat on a digit
   const k = Math.min((110 + state.weight) * .87 / (b.y1 - b.y0), Math.max(72, cell.wide) * 1.04 / (b.x1 - b.x0));
   return { cat: id, rot: s.ang, flip: s.flip, k, x: -(b.x0 + b.x1) / 2 * k, y: -(b.y0 + b.y1) / 2 * k };
 }
-const matrix = (i, L = layout()) => { const s = state.slots[i], c = cats.get(s.cat), m = new DOMMatrix(); m.translateSelf(L.cells[i].cx + s.x, L.top + MID + s.y); m.rotateSelf(s.rot); m.scaleSelf(s.flip ? -s.k : s.k, s.k); m.translateSelf(-c.w / 2, -c.h / 2); return m; };
+const matrix = (i, L = layout()) => { const s = state.slots[i], c = cats.get(s.cat), m = new DOMMatrix(); m.translateSelf(L.cells[i].cx + s.x, L.cells[i].top + MID + s.y); m.rotateSelf(s.rot); m.scaleSelf(s.flip ? -s.k : s.k, s.k); m.translateSelf(-c.w / 2, -c.h / 2); return m; };
 
 /* ---- pixels ---- */
 function pixels(c) { // cut-out pixels, loaded on demand
@@ -79,12 +87,12 @@ function paint(g, scale, { quick = false, sample = false } = {}) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = paper; g.fillRect(0, 0, g.canvas.width, g.canvas.height);
   g.lineCap = g.lineJoin = 'round'; g.lineWidth = state.weight;
   L.cells.forEach((c, i) => {
-    g.setTransform(scale, 0, 0, scale, c.dx * scale, L.top * scale); g.strokeStyle = g.fillStyle = ink[i % ink.length];
+    g.setTransform(scale, 0, 0, scale, c.dx * scale, c.top * scale); g.strokeStyle = g.fillStyle = ink[i % ink.length];
     for (const l of STROKES[c.d]) { g.beginPath(); l.forEach((p, j) => j ? g.lineTo(...p) : g.moveTo(...p)); if ('08'.includes(c.d)) { g.closePath(); } g.stroke(); }
   });
   let missing = false;
   state.slots.forEach((s, i) => {
-    if (!s.cat || !cats.has(s.cat)) { if (sample) { const c = L.cells[i]; g.setTransform(scale, 0, 0, scale, c.dx * scale, L.top * scale); drawLongCat(g, c.d, i % 2); } return; }
+    if (!s.cat || !cats.has(s.cat)) { if (sample) { const c = L.cells[i]; g.setTransform(scale, 0, 0, scale, c.dx * scale, c.top * scale); drawCat(g, c.d, i % 2); } return; }
     const p = sprite(s, quick && i === sel); if (!p) { missing = true; return; }
     const m = matrix(i, L); g.setTransform(new DOMMatrix([scale, 0, 0, scale, 0, 0]).multiply(m)); g.imageSmoothingQuality = 'high';
     g.shadowColor = '#3c281e66'; g.shadowBlur = 4.2 * scale; g.shadowOffsetX = 1.2 * scale; g.shadowOffsetY = 2.2 * scale;
@@ -106,7 +114,7 @@ function render(quick) {
   if (!cats.size) return;
   const s = state.slots[sel], dark = state.palette === 5 ? '#fff' : '#2b2130';
   g.setTransform(dpr * fit, 0, 0, dpr * fit, pad, 0);
-  const cell = L.cells[sel]; if (cell && !mode) { g.strokeStyle = dark; g.lineWidth = 1.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(cell.x + 8, L.band - 6); g.lineTo(cell.x + cell.wide - 8, L.band - 6); g.stroke(); }
+  const cell = L.cells[sel]; if (cell && !mode) { g.strokeStyle = dark; g.lineWidth = 1.2; g.lineCap = 'round'; g.beginPath(); const y = cell.y + cell.high + 6; g.moveTo(cell.x + 8, y); g.lineTo(cell.x + cell.wide - 8, y); g.stroke(); }
   if ((mode === 'bend' || mode === 'mark') && s?.tail && cats.has(s.cat)) {
     const m = matrix(sel, L), pts = mode === 'mark' ? s.tail.from : s.tail.to || s.tail.from, cv = curve(pts, 0, 60);
     g.strokeStyle = mode === 'mark' ? '#e0218a' : '#1f6feb'; g.lineWidth = 2.5 / fit; g.beginPath(); for (let i = 0; i < cv.n; i++) { const p = m.transformPoint({ x: cv.x[i], y: cv.y[i] }); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); } g.stroke();
@@ -120,11 +128,14 @@ const local = (i, p) => matrix(i).inverse().transformPoint(p);
 function hit(p) {
   for (const i of [sel, ...state.slots.keys()]) { const s = state.slots[i]; if (!s?.cat || !cats.has(s.cat)) continue; const c = cats.get(s.cat), q = local(i, p), x = q.x / c.w * c.mw | 0, y = q.y / c.h * c.mh | 0; if (q.x >= 0 && q.y >= 0 && x < c.mw && y < c.mh && c.mask[y * c.mw + x]) return { i, cat: true }; }
   const L = layout(); if (p.y > L.band) return null;
-  const i = L.cells.findIndex(c => p.x >= c.x - GAP / 2 && p.x < c.x + c.wide + GAP / 2); return i < 0 ? null : { i };
+  const i = L.cells.findIndex(c => p.y >= c.y - 6 && p.y < c.y + c.high + 6 && p.x >= c.x - GAP / 2 && p.x < c.x + c.wide + GAP / 2); return i < 0 ? null : { i };
 }
 let drag = null;
+view.addEventListener('touchstart', e => { // swiping the picture scrolls the page, except on the selected cat or while bending or erasing
+  const h = cats.size && e.touches.length === 1 && hit(at(e.touches[0])); if (cats.size && (mode || (h && h.cat && h.i === sel))) e.preventDefault();
+}, { passive: false });
 view.addEventListener('pointerdown', e => {
-  if (!cats.size) return; const p = at(e), s = state.slots[sel], h = hit(p);
+  if (!cats.size) return; const p = at(e), s = state.slots[sel], h = hit(p), s0 = sel;
   if ((mode === 'bend' || mode === 'mark') && s?.tail) {
     const pts = mode === 'mark' ? s.tail.from : s.tail.to || s.tail.from, m = matrix(sel); let b = -1, bd = 24 / scale;
     pts.forEach((q, i) => { const w = m.transformPoint({ x: q[0], y: q[1] }), d = Math.hypot(w.x - p.x, w.y - p.y); if (d < bd) { bd = d; b = i; } });
@@ -139,11 +150,11 @@ view.addEventListener('pointerdown', e => {
     if (!h) return;
     if (h.i !== sel) { sel = h.i; mode = null; shown = 24; refresh(); } // another digit: switch to it, whatever was being edited
     else if (!h.cat && mode) { mode = null; refresh(); } // beside the cat: finished bending
-    if (h.cat) { snap(); const q = state.slots[sel]; drag = { move: [p.x - q.x, p.y - q.y] }; }
+    if (h.cat && !(e.pointerType === 'touch' && h.i !== s0)) { snap(); const q = state.slots[sel]; drag = { move: [p.x - q.x, p.y - q.y] }; }
   }
   if (drag) { view.setPointerCapture(e.pointerId); e.preventDefault(); }
 });
-view.addEventListener('click', e => { const L = layout(), p = at(e); if (p.y > L.band && L.greet && (!L.link || p.x < L.w * .55)) { $('greet').focus(); $('greet').select(); } }); // click the greeting to edit it
+view.addEventListener('click', e => { const L = layout(), p = at(e); if (p.y > L.band && L.greet && (!L.link || (L.stack ? p.y < L.band + Math.min(52, L.w * .16) : p.x < L.w * .6))) { $('greet').focus(); $('greet').select(); } }); // click the greeting to edit it
 const snap = () => { history.push({ state: JSON.stringify(state) }); if (history.length > 60) history.shift(); };
 view.addEventListener('pointermove', e => {
   if (!drag) return; const p = at(e), s = state.slots[sel];
@@ -215,9 +226,10 @@ function refresh() {
   }
   $('straight').disabled = !s?.tail?.to; $('tailMore').hidden = !(mode === 'bend' || mode === 'mark'); $('brushRow').hidden = mode !== 'erase'; $('other').hidden = !(c?.tails.length > 1);
   for (const [id, m] of [['bend', 'bend'], ['mark', 'mark'], ['erase', 'erase']]) $(id).setAttribute('aria-pressed', mode === m || (id === 'bend' && mode === 'mark'));
-  view.classList.toggle('grab', !!mode || has); $('weight').value = state.weight;
+  $('weight').value = state.weight;
   $('hint').textContent = mode === 'mark' ? 'Drag the pink dots so the line runs along the real tail, from body to tip.' : mode === 'bend' ? 'Drag the blue dots to shape the tail. If that isn’t the tail, press Use another part.' : mode === 'erase' ? 'Rub over anything that isn’t cat.' : '';
   $('hint').style.color = state.palette === 5 ? '#fff' : ''; 
+  for (const b of $('shapes').children) b.setAttribute('aria-pressed', b.value === state.shape); $('shapes').hidden = !cats.size; $('share').hidden = !canShare; $('share').disabled = $('save').disabled;
   [...$('palettes').children].forEach((b, i) => b.setAttribute('aria-pressed', i === state.palette));
   grid(); draw();
 }
@@ -254,7 +266,7 @@ function follow(s) { // lay the tail along the nearest open end of the digit's s
   const L = layout(), cell = L.cells[sel], inv = matrix(sel, L).inverse(), from = s.tail.from, len = curve(from).len, base = from[1];
   let best = null;
   for (const l of STROKES[state.year[sel]]) for (const dir of [1, -1]) {
-    const q = (dir > 0 ? l : [...l].reverse()).map(([x, y]) => { const p = inv.transformPoint({ x: x + cell.dx, y: y + L.top }); return [p.x, p.y]; }), dense = [];
+    const q = (dir > 0 ? l : [...l].reverse()).map(([x, y]) => { const p = inv.transformPoint({ x: x + cell.dx, y: y + cell.top }); return [p.x, p.y]; }), dense = [];
     for (let i = 1; i < q.length; i++) { const n = Math.max(1, Math.ceil(Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]) / (len / 40))); for (let j = 0; j < n; j++) dense.push([q[i - 1][0] + (q[i][0] - q[i - 1][0]) * j / n, q[i - 1][1] + (q[i][1] - q[i - 1][1]) * j / n]); }
     dense.push(q.at(-1)); const run = [0]; for (let i = 1; i < dense.length; i++) run.push(run[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]));
     for (let i = 0; i < dense.length - 2; i++) {
@@ -270,19 +282,34 @@ function follow(s) { // lay the tail along the nearest open end of the digit's s
 
 /* ---- saving the picture ---- */
 const downloads = Promise.resolve(globalThis.claude?.use?.('downloads')).catch(() => null);
+async function picture(forSharing) { // tall shapes and shared pictures are JPEGs small enough for phones; the wide one saves as a large PNG
+  const L = layout(), jpg = !!L.px || forSharing, k = jpg ? (L.px || 2160) / L.w : Math.min(15, 8000 / L.w, Math.sqrt(16e6 / (L.w * L.h))), c = document.createElement('canvas'); c.width = Math.round(L.w * k); c.height = Math.round(L.h * k);
+  while (paint(c.getContext('2d'), k).missing) await new Promise(r => setTimeout(r, 60));
+  const blob = await new Promise(r => c.toBlob(r, jpg ? 'image/jpeg' : 'image/png', .92));
+  return { blob, size: `${c.width} × ${c.height}`, filename: `cats-${state.year}${L.px ? '-' + state.shape : ''}.${jpg ? 'jpg' : 'png'}` };
+}
+const canShare = (() => { try { return !globalThis.claude && navigator.canShare({ files: [new File(['x'], 'x.jpg', { type: 'image/jpeg' })] }); } catch { return false; } })();
+let ready = null; // a picture made for sharing, kept in case the phone wants a second tap
+$('share').onclick = async () => {
+  const key = JSON.stringify(state) + state.slots.map(s => cats.get(s.cat)?.ver || 0); let note = '';
+  try {
+    if (ready?.key !== key) ready = { key, ...await picture(true) };
+    await navigator.share({ files: [new File([ready.blob], ready.filename, { type: 'image/jpeg' })] });
+  } catch (e) { note = e.name === 'AbortError' ? '' : e.name === 'NotAllowedError' ? 'Your picture is ready. Press Share once more.' : 'Sharing didn’t work here. Press Save picture instead.'; }
+  $('hint').textContent = note;
+};
+for (const b of $('shapes').children) b.onclick = () => change(() => { state.shape = b.value; });
 $('save').onclick = async () => {
-  const L = layout(), b = $('save'), k = Math.min(15, 8000 / L.w, Math.sqrt(16e6 / (L.w * L.h))), c = document.createElement('canvas'); c.width = Math.round(L.w * k); c.height = Math.round(L.h * k);
-  b.disabled = true; b.textContent = 'Saving…'; await new Promise(r => setTimeout(r, 30));
+  const b = $('save'); b.disabled = true; b.textContent = 'Saving…'; await new Promise(r => setTimeout(r, 30));
   let note = '';
   try {
-    while (paint(c.getContext('2d'), k).missing) await new Promise(r => setTimeout(r, 60));
-    const blob = await new Promise(r => c.toBlob(r, 'image/png')), filename = `cats-${state.year}.png`, d = await Promise.race([downloads, new Promise(r => setTimeout(r, globalThis.claude ? 4000 : 0))]);
+    const { blob, size, filename } = await picture(false), d = await Promise.race([downloads, new Promise(r => setTimeout(r, globalThis.claude ? 4000 : 0))]);
     if (d) await d.save({ filename, data: blob });
     else if (globalThis.claude) { // downloads are blocked in this view: show the picture so it can be saved by hand
       let im = $('result'); if (!im) { im = new Image(); im.id = 'result'; im.alt = `The finished ${state.year} picture`; $('stage').after(im); }
       im.src = URL.createObjectURL(blob); b.textContent = 'Save picture'; refresh(); $('hint').textContent = 'Downloads are blocked here. Right-click or press and hold the picture below to save it.'; return;
     } else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); }
-    note = `Saved as ${filename}, ${c.width} × ${c.height} pixels.`;
+    note = `Saved as ${filename}, ${size} pixels.`;
   } catch { note = 'The picture wasn’t saved. Press Save picture to try again.'; }
   b.textContent = 'Save picture'; refresh(); $('hint').textContent = note;
 };

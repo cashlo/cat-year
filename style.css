@@ -15,8 +15,7 @@ button[aria-pressed=true]{background:var(--ink);color:#fff}
 .year{display:flex;align-items:center;gap:8px}
 .year input{font:inherit;font-weight:700;font-size:20px;width:5.2em;min-height:44px;padding:4px 12px;border:0;border-radius:22px;background:#fff;color:var(--ink);text-align:center}
 #stage{background:var(--paper);position:relative}
-#view{display:block;width:100%;touch-action:pan-y;outline-offset:-4px}
-#view.grab{touch-action:none}
+#view{display:block;width:100%;outline-offset:-4px}
 #hint{min-height:30px;margin:0;padding:0 16px 8px;text-align:center;font-size:14px}
 #start{display:grid;grid-template-columns:1fr 1fr;gap:20px 32px;align-items:center;background:var(--b);padding:24px max(16px,6vw) 32px}
 #start p{margin:10px 0 0;max-width:58ch}
@@ -51,7 +50,8 @@ footer{padding:14px max(16px,3vw) 24px;font-size:14px}footer p{margin:0}a{color:
 #greet{width:11em;font-size:17px;text-align:left}
 #tools .tick{grid-template-columns:24px 1fr}
 .tick input{width:22px;height:22px;margin:0;accent-color:var(--ink)}
-@media(max-width:600px){header .year{flex:1 1 100%}header .year input{flex:1}h1{flex-basis:100%}}
+@media(max-width:600px){header .year:has(#greet){flex:1 1 100%}#greet{flex:1}header button{flex:1 1 auto}}
 #start #private{grid-column:1/-1;max-width:none;margin:0;display:flex;align-items:center;gap:14px;padding:14px 20px;border-radius:20px;background:#fff;font-size:18px;line-height:1.35}
 #private svg{width:34px;height:34px;flex:none}
 @media(max-width:700px){#start{grid-template-columns:minmax(0,1fr)}}
+#shapes{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;padding:0 16px 14px}

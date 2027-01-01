@@ -5,7 +5,7 @@
 <title>Cat year</title>
 <meta name="claude:search" content="Spell a year, or any number, with your own cat photos. Add photos, a folder or a zip; the page finds the cats, cuts them out and suggests poses that look like each digit. Adjust size, tilt and even bend the tail, then save a poster with big pastel digits, an optional greeting and a QR code back to the page. Photos are processed on your own device. A cat calendar or New Year card maker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <header>
@@ -14,12 +14,14 @@
   <label class="year">Greeting <input id="greet" maxlength="40" value="Happy New Year" placeholder="None" autocomplete="off"></label>
   <button id="undo" type="button" disabled>Undo</button>
   <button id="save" type="button" class="main" disabled>Save picture</button>
+  <button id="share" type="button" class="main" hidden>Share</button>
 </header>
 
 <main>
   <section id="stage" aria-label="Your picture">
     <canvas id="view" tabindex="0" role="img" aria-label="The number, with a cat on each digit. Use the arrow keys to move the selected cat."></canvas>
     <p id="hint" role="status"></p>
+    <div id="shapes" role="group" aria-label="Picture shape" hidden><button type="button" value="wide">Wide</button><button type="button" value="post">Post 4:5</button><button type="button" value="story">Story 9:16</button></div>
   </section>
 
   <section id="start">
@@ -71,13 +73,13 @@
         <legend>Picture</legend>
         <div id="palettes" class="row" role="group" aria-label="Colours"></div>
         <label>Boldness <input id="weight" type="range" min="12" max="60" value="46"></label>
-        <label class="tick"><input id="link" type="checkbox" checked> Show “Make yours at” link and QR code</label>
+        <label class="tick"><input id="link" type="checkbox" checked> Show a small “Make yours at” link and QR code</label>
       </fieldset>
     </aside>
   </section>
 </main>
 <footer><p>Cats are found with <a href="https://huggingface.co/Xenova/yolos-tiny">YOLOS-tiny</a> and cut out with <a href="https://huggingface.co/Xenova/slimsam-77-uniform">SlimSAM</a>, both Apache 2.0, running in your browser with <a href="https://onnxruntime.ai">ONNX Runtime</a> (MIT). <a href="LICENSES.txt">Licences</a></p></footer>
 <div id="drop" hidden>Drop your cat photos</div>
-<script type="module" src="js/app.js"></script>
+<script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>
