@@ -50,8 +50,8 @@ export class Finder {
     try { w.postMessage({ job: t.job, id: t.photo.id, blob: await t.photo.read(), cat: t.cat, others: t.others }); }
     catch (e) { this.finish(w, { error: String(e) }); }
   }
-  finish(w, r) {
-    const t = w.task; if (!t) return; w.task = null; this.busy--;
+  async finish(w, r) {
+    const t = w.task; if (!t || t.ended) return; t.ended = true;
     if (t.job === 'look') {
       this.looked++;
       if (r.error) this.unread++;
@@ -60,7 +60,8 @@ export class Finder {
         const touch = others.some(o => o.x0 < c.x1 && o.x1 > c.x0 && o.y0 < c.y1 && o.y1 > c.y0);
         this.cats++; this.cuts.push({ photo: t.photo, cat: c, others, worth: c.p + Math.min(.3, a) * 1.5 - edge * .35 - (touch ? .35 : 0) });
       }
-    } else if (r.cat) this.on.cat({ ...r.cat, name: t.photo.name, photo: t.photo.name + ':' + t.photo.size, time: t.photo.time });
+    } else if (r.cat) await this.on.cat({ ...r.cat, name: t.photo.name, photo: t.photo.name + ':' + t.photo.size, time: t.photo.time });
+    w.task = null; this.busy--; // only now, so "done" is never reported before the last cat is in
     this.report(); this.next(w);
   }
   report() { const done = !this.looks.length && !this.busy && (!this.cuts.length || this.cut >= this.limit); this.on.progress({ photos: this.photos.length, looked: this.looked, cats: this.cats, cut: this.cut, want: Math.min(this.limit, this.cut + this.cuts.length), left: this.cuts.length, unread: this.unread, paused: this.paused, done }); }

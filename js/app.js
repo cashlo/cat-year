@@ -297,10 +297,10 @@ const finder = new Finder({
     if (!touched && (cats.size === state.year.length * 3 || cats.size % 40 === 0)) autofill();
   },
   progress: p => {
-    const n = v => v.toLocaleString();
+    const n = v => v.toLocaleString(), many = (v, w) => `${n(v)} ${w}${v === 1 ? '' : 's'}`;
     $('progress').hidden = false; $('pause').hidden = p.done; $('pause').textContent = p.paused ? 'Carry on' : 'Pause'; $('more').hidden = !(p.done && p.left);
     const bad = p.unread ? ` ${n(p.unread)} couldn’t be opened${/Chrome|Firefox/.test(navigator.userAgent) ? ' (iPhone HEIC photos need Safari)' : ''}.` : '';
-    $('ptext').textContent = p.done ? (p.cats ? `Looked at ${n(p.looked)} photos, found ${n(p.cats)} cats and cut out the ${n(p.cut)} most promising.` : `No cats found in ${n(p.looked)} photos. Try some where the whole cat is in view.`) + bad
+    $('ptext').textContent = p.done ? (p.cats ? `Looked at ${many(p.looked, 'photo')} and found ${many(p.cats, 'cat')}.${p.left ? ` The ${n(p.cut)} most promising are cut out.` : ''}` : `No cats found in ${many(p.looked, 'photo')}. Try some where the whole cat is in view.`) + bad
       : p.looked < p.photos ? `Looking for cats: ${n(p.looked)} of ${n(p.photos)} photos, ${n(p.cats)} cats so far.${cats.size ? ' You can start choosing now.' : ''}` : `Cutting out cats: ${n(p.cut)} of ${n(p.want)}. You can start choosing now.`;
     bar((p.looked / Math.max(1, p.photos)) * .5 + (p.cut / Math.max(1, p.want)) * .5);
     if (p.done && !touched && cats.size) { autofill(); refresh(); }
