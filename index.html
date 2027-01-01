@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cat year</title>
+<meta name="claude:search" content="Spell a year, or any number, with your own cat photos. Add photos, a folder or a zip; the page finds the cats, cuts them out and suggests poses that look like each digit. Adjust size, tilt and even bend the tail, then save a poster with big pastel digits. Photos are processed on your own device. A cat calendar or New Year card maker.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Cat year</h1>
+  <label class="year">Number <input id="year" inputmode="numeric" maxlength="6" value="2027" autocomplete="off"></label>
+  <button id="undo" type="button" disabled>Undo</button>
+  <button id="save" type="button" class="main" disabled>Save picture</button>
+</header>
+
+<main>
+  <section id="stage" aria-label="Your picture">
+    <canvas id="view" tabindex="0" role="img" aria-label="The number, with a cat on each digit. Use the arrow keys to move the selected cat."></canvas>
+    <p id="hint" role="status"></p>
+  </section>
+
+  <section id="start">
+    <div>
+      <h2>Spell it with your cats</h2>
+      <p>Add a pile of cat photos. This page finds the cats, cuts them out and suggests which pose makes the best digit. More photos give better matches.</p>
+      <p class="small">Your photos stay on this device. Nothing is uploaded.</p>
+    </div>
+    <div class="pick">
+      <label class="btn main">Choose photos or a zip<input id="files" type="file" multiple accept="image/*,.zip,.heic,application/zip"></label>
+      <label class="btn" id="folderBtn">Choose a folder<input id="folder" type="file" webkitdirectory multiple></label>
+      <p class="small">Or drop them anywhere on this page.</p>
+    </div>
+  </section>
+
+  <section id="progress" hidden aria-live="polite">
+    <div class="bar"><i></i></div>
+    <p id="ptext"></p>
+    <button id="pause" type="button">Pause</button>
+    <button id="more" type="button" hidden>Cut out more cats</button>
+    <label class="btn">Add photos<input id="files2" type="file" multiple accept="image/*,.zip,.heic,application/zip"></label>
+    <button id="clear" type="button">Start over</button>
+  </section>
+
+  <section id="work" hidden>
+    <div id="poses">
+      <div class="head"><h2 id="ptitle">Poses</h2><div id="tabs" role="group" aria-label="Digit to fill"></div></div>
+      <div id="grid"></div>
+      <button id="pickall" type="button">Pick the best set for me</button>
+      <button id="showmore" type="button">Show more poses</button>
+    </div>
+    <aside id="tools" aria-label="Adjust">
+      <fieldset id="catTools">
+        <legend>This cat</legend>
+        <label>Size <input id="size" type="range" min="30" max="200" value="100"></label>
+        <label>Tilt <input id="tilt" type="range" min="-180" max="180" value="0"></label>
+        <div class="row"><button id="flip" type="button">Mirror</button><button id="half" type="button">Turn upside down</button><button id="erase" type="button" aria-pressed="false">Erase bits</button><button id="remove" type="button">Remove</button></div>
+        <label id="brushRow" hidden>Eraser size <input id="brush" type="range" min="8" max="120" value="36"></label>
+      </fieldset>
+      <fieldset id="tailTools">
+        <legend>Tail</legend>
+        <div class="row"><button id="follow" type="button">Follow the digit</button><button id="bend" type="button" aria-pressed="false">Bend by hand</button><button id="straight" type="button">Undo bend</button></div>
+        <div id="tailMore" hidden>
+          <div class="row"><button id="mark" type="button" aria-pressed="false">Correct tail position</button><button id="other" type="button">Use another part</button></div>
+          <label>Tail thickness <input id="thick" type="range" min="40" max="260" value="100"></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Digits</legend>
+        <div id="palettes" class="row" role="group" aria-label="Colours"></div>
+        <label>Boldness <input id="weight" type="range" min="12" max="60" value="46"></label>
+      </fieldset>
+    </aside>
+  </section>
+</main>
+<footer><p>Cats are found with <a href="https://huggingface.co/Xenova/yolos-tiny">YOLOS-tiny</a> and cut out with <a href="https://huggingface.co/Xenova/slimsam-77-uniform">SlimSAM</a>, both Apache 2.0, running in your browser with <a href="https://onnxruntime.ai">ONNX Runtime</a> (MIT). <a href="LICENSES.txt">Licences</a></p></footer>
+<div id="drop" hidden>Drop your cat photos</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
