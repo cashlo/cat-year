@@ -3,6 +3,7 @@ import { bendTail, curve } from './tail.js';
 import { collect, dropped } from './photos.js';
 import { Finder } from './finder.js';
 import { fur, pickSet } from './pick.js';
+import { bandHeight, drawBand, drawLongCat } from './extras.js';
 
 const $ = id => document.getElementById(id), view = $('view');
 const PALETTES = [
@@ -10,7 +11,7 @@ const PALETTES = [
   ['Red and gold', '#fff3df', ['#f08a7b', '#f6c95c']], ['Pink', '#fff5f7', ['#ffb3c7', '#ffb3c7']], ['Night', '#2b2744', ['#8d86d6', '#f2a8b8']],
 ];
 const MID = 75, MARGIN = 15, GAP = 4; // digit units: the box is 100 x 150
-let state = { year: '2027', palette: 0, weight: 46, slots: [{}, {}, {}, {}] };
+let state = { year: '2027', greet: 'Happy New Year', link: true, palette: 0, weight: 46, slots: [{}, {}, {}, {}] };
 let cats = new Map(), sel = 0, mode = null, shown = 24, touched = false, history = [], unsaved = new Map();
 
 /* ---- keeping work in this browser ---- */
@@ -34,7 +35,8 @@ function layout() {
     const xs = STROKES[d].flat().map(p => p[0]), lo = Math.min(...xs) - w / 2, hi = Math.max(...xs) + w / 2, wide = Math.max(hi - lo, 72);
     const c = { d, x, wide, dx: x + (wide - hi - lo) / 2, cx: x + wide / 2 }; x += wide + GAP; return c;
   });
-  return { cells, w: x - GAP + MARGIN, h: 110 + w + MARGIN * 2, top: MARGIN + w / 2 - 20 };
+  const wide = x - GAP + MARGIN, band = 110 + w + MARGIN * 2, greet = state.greet.trim(), link = state.link && cats.size > 0;
+  return { cells, w: wide, h: band + bandHeight(wide, greet, link), band, greet, link, top: MARGIN + w / 2 - 20 };
 }
 const rotBox = (c, rot, flip) => { // extent of the turned cat, in cut-out pixels from its centre
   const a = rot * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), f = flip ? -1 : 1, k = c.w / c.mw; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -82,26 +84,20 @@ function paint(g, scale, { quick = false, sample = false } = {}) {
   });
   let missing = false;
   state.slots.forEach((s, i) => {
-    if (!s.cat || !cats.has(s.cat)) { if (sample) sampleCat(g, scale, L, i); return; }
+    if (!s.cat || !cats.has(s.cat)) { if (sample) { const c = L.cells[i]; g.setTransform(scale, 0, 0, scale, c.dx * scale, L.top * scale); drawLongCat(g, c.d, i % 2); } return; }
     const p = sprite(s, quick && i === sel); if (!p) { missing = true; return; }
     const m = matrix(i, L); g.setTransform(new DOMMatrix([scale, 0, 0, scale, 0, 0]).multiply(m)); g.imageSmoothingQuality = 'high';
     g.shadowColor = '#3c281e66'; g.shadowBlur = 4.2 * scale; g.shadowOffsetX = 1.2 * scale; g.shadowOffsetY = 2.2 * scale;
     g.drawImage(p.img, -p.ox / p.f, -p.oy / p.f, p.img.width / p.f, p.img.height / p.f); g.shadowColor = 'transparent';
   });
+  g.setTransform(scale, 0, 0, scale, 0, 0); drawBand(g, { ...L, margin: MARGIN + 3, dark: state.palette === 5 });
   return { L, missing };
-}
-// Drawn stand-ins shown before any photos are added
-const SIT = new Path2D('M30 34C27 25 27 15 29 7L39 16C43 14 49 14 53 16L63 7C65 16 65 26 61 34C70 42 78 58 77 80C77 88 75 95 71 101C82 106 96 106 103 100C109 96 115 103 109 109C96 120 74 117 62 111L28 111C18 111 17 101 24 98C21 74 23 50 30 34Z');
-const CURL = new Path2D('M8 62C6 32 30 10 60 10C92 10 114 34 112 64C110 92 86 108 56 106C40 105 28 98 30 90C32 84 42 90 56 90C66 90 74 88 80 84C66 88 48 86 40 76L32 82L31 70C16 78 9 74 8 62Z');
-function sampleCat(g, scale, L, i) {
-  const c = L.cells[i], curl = '069'.includes(c.d), k = curl ? .95 : 1.12;
-  g.setTransform(scale * k * (c.d === '7' ? -1 : 1), 0, 0, scale * k, c.cx * scale, (L.top + MID) * scale); g.translate(-60, curl ? -58 : -60); g.fillStyle = i % 2 ? '#c9793c' : '#2b2130'; g.fill(curl ? CURL : SIT);
 }
 let queued = false, quickNext = false;
 function draw(quick = false) { quickNext = quick; if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; render(quickNext); }); }
 let scale = 1;
 function render(quick) {
-  const L = layout(), cssW = view.clientWidth, maxH = Math.max(230, innerHeight * .56), fit = Math.min(cssW / L.w, maxH / L.h), dpr = Math.min(2, devicePixelRatio || 1);
+  const L = layout(), cssW = view.clientWidth, maxH = Math.max(230, innerHeight * (cats.size ? .64 : .5)), fit = Math.min(cssW / L.w, maxH / L.h), dpr = Math.min(2, devicePixelRatio || 1);
   const h = Math.round(L.h * fit); if (view.style.height !== h + 'px') view.style.height = h + 'px';
   view.width = Math.round(cssW * dpr); view.height = Math.round(h * dpr); scale = fit;
   const off = new OffscreenCanvas(Math.round(L.w * fit * dpr), view.height); paint(off.getContext('2d'), fit * dpr, { quick, sample: !cats.size });
@@ -110,7 +106,7 @@ function render(quick) {
   if (!cats.size) return;
   const s = state.slots[sel], dark = state.palette === 5 ? '#fff' : '#2b2130';
   g.setTransform(dpr * fit, 0, 0, dpr * fit, pad, 0);
-  const cell = L.cells[sel]; if (cell && !mode) { g.strokeStyle = dark; g.lineWidth = 1.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(cell.x + 8, L.h - 5); g.lineTo(cell.x + cell.wide - 8, L.h - 5); g.stroke(); }
+  const cell = L.cells[sel]; if (cell && !mode) { g.strokeStyle = dark; g.lineWidth = 1.2; g.lineCap = 'round'; g.beginPath(); g.moveTo(cell.x + 8, L.band - 6); g.lineTo(cell.x + cell.wide - 8, L.band - 6); g.stroke(); }
   if ((mode === 'bend' || mode === 'mark') && s?.tail && cats.has(s.cat)) {
     const m = matrix(sel, L), pts = mode === 'mark' ? s.tail.from : s.tail.to || s.tail.from, cv = curve(pts, 0, 60);
     g.strokeStyle = mode === 'mark' ? '#e0218a' : '#1f6feb'; g.lineWidth = 2.5 / fit; g.beginPath(); for (let i = 0; i < cv.n; i++) { const p = m.transformPoint({ x: cv.x[i], y: cv.y[i] }); i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); } g.stroke();
@@ -123,7 +119,8 @@ const at = e => { const r = view.getBoundingClientRect(); return { x: (e.clientX
 const local = (i, p) => matrix(i).inverse().transformPoint(p);
 function hit(p) {
   for (const i of [sel, ...state.slots.keys()]) { const s = state.slots[i]; if (!s?.cat || !cats.has(s.cat)) continue; const c = cats.get(s.cat), q = local(i, p), x = q.x / c.w * c.mw | 0, y = q.y / c.h * c.mh | 0; if (q.x >= 0 && q.y >= 0 && x < c.mw && y < c.mh && c.mask[y * c.mw + x]) return { i, cat: true }; }
-  const i = layout().cells.findIndex(c => p.x >= c.x - GAP / 2 && p.x < c.x + c.wide + GAP / 2); return i < 0 ? null : { i };
+  const L = layout(); if (p.y > L.band) return null;
+  const i = L.cells.findIndex(c => p.x >= c.x - GAP / 2 && p.x < c.x + c.wide + GAP / 2); return i < 0 ? null : { i };
 }
 let drag = null;
 view.addEventListener('pointerdown', e => {
@@ -146,6 +143,7 @@ view.addEventListener('pointerdown', e => {
   }
   if (drag) { view.setPointerCapture(e.pointerId); e.preventDefault(); }
 });
+view.addEventListener('click', e => { const L = layout(), p = at(e); if (p.y > L.band && L.greet && (!L.link || p.x < L.w * .55)) { $('greet').focus(); $('greet').select(); } }); // click the greeting to edit it
 const snap = () => { history.push({ state: JSON.stringify(state) }); if (history.length > 60) history.shift(); };
 view.addEventListener('pointermove', e => {
   if (!drag) return; const p = at(e), s = state.slots[sel];
@@ -209,6 +207,7 @@ function refresh() {
   const p = PALETTES[state.palette]; document.documentElement.style.setProperty('--paper', p[1]);
   $('start').hidden = cats.size > 0 || finder.photos.length > 0; $('work').hidden = !cats.size; $('undo').disabled = !history.length; $('save').disabled = !state.slots.some(s => cats.has(s.cat));
   if ($('year') !== document.activeElement) $('year').value = state.year;
+  if ($('greet') !== document.activeElement) $('greet').value = state.greet; $('link').checked = state.link;
   $('tabs').replaceChildren(...[...state.year].map((d, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = d; b.setAttribute('aria-pressed', i === sel); b.setAttribute('aria-label', `Digit ${i + 1}: ${d}`); b.onclick = () => { sel = i; mode = null; shown = 24; refresh(); }; return b; }));
   $('catTools').disabled = $('tailTools').disabled = !has;
   if (has) {
@@ -227,7 +226,9 @@ $('year').oninput = e => {
   const y = e.target.value.replace(/\D/g, '').slice(0, 6); if (e.target.value !== y) e.target.value = y; if (!y || y === state.year) return;
   const old = state.year, slots = state.slots; change(() => { state.year = y; state.slots = [...y].map((d, i) => old[i] === d ? slots[i] : {}); sel = Math.min(sel, y.length - 1); fillEmpty(); }, 'year');
 };
-$('year').onblur = refresh;
+$('year').onblur = $('greet').onblur = refresh;
+$('greet').oninput = e => change(() => { state.greet = e.target.value; }, 'greet');
+$('link').onchange = e => change(() => { state.link = e.target.checked; });
 function fillEmpty() { choose(true); }
 const cur = () => state.slots[sel], slide = (id, fn) => { $(id).oninput = e => cur()?.cat && change(() => fn(cur(), +e.target.value), id + sel); };
 const keepCentre = (s, fn) => { const c = cats.get(s.cat), a = rotBox(c, s.rot, s.flip), k = s.k, X = s.x + (a.x0 + a.x1) / 2 * k, Y = s.y + (a.y0 + a.y1) / 2 * k; fn(); const b = rotBox(c, s.rot, s.flip); s.x = X - (b.x0 + b.x1) / 2 * s.k; s.y = Y - (b.y0 + b.y1) / 2 * s.k; };
@@ -301,7 +302,7 @@ const finder = new Finder({
     $('progress').hidden = false; $('pause').hidden = p.done; $('pause').textContent = p.paused ? 'Carry on' : 'Pause'; $('more').hidden = !(p.done && p.left);
     const bad = p.unread ? ` ${n(p.unread)} couldn’t be opened${/Chrome|Firefox/.test(navigator.userAgent) ? ' (iPhone HEIC photos need Safari)' : ''}.` : '';
     $('ptext').textContent = p.done ? (p.cats ? `Looked at ${many(p.looked, 'photo')} and found ${many(p.cats, 'cat')}.${p.left ? ` The ${n(p.cut)} most promising are cut out.` : ''}` : `No cats found in ${many(p.looked, 'photo')}. Try some where the whole cat is in view.`) + bad
-      : p.looked < p.photos ? `Looking for cats: ${n(p.looked)} of ${n(p.photos)} photos, ${n(p.cats)} cats so far.${cats.size ? ' You can start choosing now.' : ''}` : `Cutting out cats: ${n(p.cut)} of ${n(p.want)}. You can start choosing now.`;
+      : p.looked < p.photos ? `Looking for cats on your device: ${n(p.looked)} of ${n(p.photos)} photos, ${n(p.cats)} cats so far.${cats.size ? ' You can start choosing now.' : ''}` : `Cutting out cats on your device: ${n(p.cut)} of ${n(p.want)}. You can start choosing now.`;
     bar((p.looked / Math.max(1, p.photos)) * .5 + (p.cut / Math.max(1, p.want)) * .5);
     if (p.done && !touched && cats.size) { autofill(); refresh(); }
   },
@@ -331,5 +332,5 @@ new ResizeObserver(() => draw()).observe($('stage'));
 db = await openDb();
 for (const c of await all('cats')) cats.set(c.id, c);
 await Promise.all([...cats.values()].map(addFur));
-if (cats.size && db) { const r = db.transaction('kv').objectStore('kv').get('state'); await new Promise(ok => { r.onsuccess = r.onerror = ok; }); if (r.result) { state = r.result; touched = true; } else autofill(); state.slots = state.slots.map(s => cats.has(s.cat) ? s : {}); $('progress').hidden = false; $('pause').hidden = true; $('ptext').textContent = `${cats.size} cats from last time are still here.` + ([...cats.values()].some(c => !c.cutter) ? ' Some were cut out before eyes were fixed: press Start over and add your photos again to redo them.' : ''); bar(1); }
+if (cats.size && db) { const r = db.transaction('kv').objectStore('kv').get('state'); await new Promise(ok => { r.onsuccess = r.onerror = ok; }); if (r.result) { state = { ...state, ...r.result }; touched = true; } else autofill(); state.slots = state.slots.map(s => cats.has(s.cat) ? s : {}); $('progress').hidden = false; $('pause').hidden = true; $('ptext').textContent = `${cats.size} ${cats.size === 1 ? 'cat' : 'cats'} from last time, still saved on this device.` + ([...cats.values()].some(c => !c.cutter) ? ' Some were cut out before eyes were fixed: press Start over and add your photos again to redo them.' : ''); bar(1); }
 refresh();

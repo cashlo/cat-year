@@ -17,8 +17,8 @@ button[aria-pressed=true]{background:var(--ink);color:#fff}
 #stage{background:var(--paper);position:relative}
 #view{display:block;width:100%;touch-action:pan-y;outline-offset:-4px}
 #view.grab{touch-action:none}
-#hint{position:absolute;left:0;right:0;bottom:6px;margin:0;text-align:center;font-size:14px;pointer-events:none}
-#start{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;align-items:center;background:var(--b);padding:32px max(16px,6vw)}
+#hint{min-height:30px;margin:0;padding:0 16px 8px;text-align:center;font-size:14px}
+#start{display:grid;grid-template-columns:1fr 1fr;gap:20px 32px;align-items:center;background:var(--b);padding:24px max(16px,6vw) 32px}
 #start p{margin:10px 0 0;max-width:58ch}
 .small{font-size:14px}
 .pick{display:flex;flex-wrap:wrap;gap:10px}.pick p{flex-basis:100%;margin:0}
@@ -48,3 +48,10 @@ footer{padding:14px max(16px,3vw) 24px;font-size:14px}footer p{margin:0}a{color:
 #drop{position:fixed;inset:0;display:grid;place-items:center;background:#ffbe9ef0;font-size:36px;font-weight:700;z-index:9;text-align:center}
 @media(max-width:820px){#work{grid-template-columns:minmax(0,1fr)}#tools{order:-1}#grid{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}}
 #result{display:block;width:100%;height:auto}
+#greet{width:11em;font-size:17px;text-align:left}
+#tools .tick{grid-template-columns:24px 1fr}
+.tick input{width:22px;height:22px;margin:0;accent-color:var(--ink)}
+@media(max-width:600px){header .year{flex:1 1 100%}header .year input{flex:1}h1{flex-basis:100%}}
+#start #private{grid-column:1/-1;max-width:none;margin:0;display:flex;align-items:center;gap:14px;padding:14px 20px;border-radius:20px;background:#fff;font-size:18px;line-height:1.35}
+#private svg{width:34px;height:34px;flex:none}
+@media(max-width:700px){#start{grid-template-columns:minmax(0,1fr)}}
